@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>TaskFlow — Планировщик задач</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="css/style.css"/>
+</head>
+
+<body>
+
+  <!-- ══════════════════════════════════════════
+       САЙДБАР
+  ══════════════════════════════════════════ -->
+  <aside class="sidebar" id="sidebar">
+
+    <div class="sidebar-top">
+      <span class="logo">TaskFlow</span>
+      <button class="sidebar-close" id="sidebarClose" aria-label="Закрыть меню">×</button>
+    </div>
+
+    <!-- Профиль пользователя -->
+    <div class="user-card" id="userCard"></div>
+
+    <!-- Кольцо прогресса -->
+    <div class="ring-wrap">
+      <div class="ring-svg-box">
+        <svg viewBox="0 0 76 76" aria-hidden="true">
+          <circle cx="38" cy="38" r="30" fill="none" stroke="var(--border)" stroke-width="6"/>
+          <circle cx="38" cy="38" r="30" fill="none" stroke="var(--accent)" stroke-width="6"
+            stroke-dasharray="188.5" stroke-dashoffset="188.5" stroke-linecap="round"
+            transform="rotate(-90 38 38)" id="ringArc"/>
+        </svg>
+        <div class="ring-center">
+          <span class="ring-pct" id="ringPct">0%</span>
+          <span class="ring-lbl">готово</span>
+        </div>
+      </div>
+      <div class="ring-info">
+        <div class="ring-title">Прогресс</div>
+        <div class="ring-sub" id="ringSubText">Нет задач</div>
+      </div>
+    </div>
+
+    <!-- Теги -->
+    <div class="nav-label">Теги</div>
+    <div class="tag-add-row">
+      <input type="text" id="newTagInput" class="tag-add-input" placeholder="Новый тег..." maxlength="30" autocomplete="off"/>
+      <button type="button" class="tag-add-btn" id="addTagBtn" title="Добавить тег">+</button>
+    </div>
+    <div class="tag-registry" id="tagRegistry"></div>
+
+    <!-- Мини-статистика -->
+    <div class="stats-block" id="statsBlock"></div>
+
+    <!-- Экспорт / Импорт -->
+    <div class="sidebar-io">
+      <button class="io-btn" id="exportBtn" title="Скачать резервную копию задач">
+        ↓ Экспорт
+      </button>
+      <button class="io-btn" id="importBtn" title="Загрузить задачи из файла">
+        ↑ Импорт
+      </button>
+      <input type="file" id="importInput" accept=".json" style="display:none"/>
+    </div>
+
+    <!-- Подсказка горячих клавиш -->
+    <div class="shortcuts-hint">
+      Нажмите <kbd>?</kbd> для справки по клавишам
+    </div>
+
+  </aside>
+
+  <!-- Полупрозрачный фон мобильного сайдбара -->
+  <div class="overlay" id="overlay"></div>
+
+  <!-- ══════════════════════════════════════════
+       ОСНОВНАЯ ОБЛАСТЬ
+  ══════════════════════════════════════════ -->
+  <div class="main-wrap">
+
+    <!-- Шапка -->
+    <header class="toolbar">
+      <button class="hamburger" id="hamburger" aria-label="Открыть меню">≡</button>
+
+      <div class="view-select-wrap mobile-only">
+        <button class="view-select-btn" id="viewSelectBtn" type="button" aria-haspopup="listbox" aria-expanded="false">Список</button>
+        <div class="view-select-dropdown" id="viewSelectDropdown" role="listbox">
+          <button type="button" class="view-select-item active" data-view="list">Список</button>
+          <button type="button" class="view-select-item" data-view="kanban">Канбан</button>
+          <button type="button" class="view-select-item" data-view="analytics">Аналитика</button>
+        </div>
+      </div>
+
+      <div class="greeting-wrap">
+        <span class="greeting" id="greeting">Добрый день</span>
+        <span class="clock"   id="clock">00:00</span>
+      </div>
+
+      <input class="search-input" id="searchInput" type="search"
+        placeholder="Поиск по задачам и тегам..." autocomplete="off"/>
+
+      <!-- Переключатель представлений -->
+      <div class="view-tabs" role="tablist" aria-label="Выбор представления">
+        <button class="view-tab active" data-view="list"      role="tab">Список</button>
+        <button class="view-tab"        data-view="kanban"    role="tab">Канбан</button>
+        <button class="view-tab"        data-view="analytics" role="tab">Аналитика</button>
+      </div>
+
+      <button class="btn-primary desktop-only" id="addTaskBtn">+ Задача</button>
+    </header>
+
+    <!-- Баннер просроченных задач -->
+    <div class="overdue-banner" id="overdueBanner" role="alert"></div>
+
+    <!-- Фильтры и сортировка -->
+    <div class="filter-row" id="filterRow">
+
+      <div class="filter-group">
+        <span class="filter-label">Приоритет:</span>
+        <label class="checkbox-label">
+          <input type="checkbox" class="prio-check" value="high"/> Высокий
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" class="prio-check" value="medium"/> Средний
+        </label>
+        <label class="checkbox-label">
+          <input type="checkbox" class="prio-check" value="low"/> Низкий
+        </label>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Статус:</span>
+        <select id="statusFilter">
+          <option value="all">Все</option>
+          <option value="active">Активные</option>
+          <option value="done">Завершённые</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Теги:</span>
+        <div class="tag-filter-wrap">
+          <button class="tag-filter-btn" id="tagFilterBtn" type="button">Все теги ▾</button>
+          <div class="tag-filter-dropdown" id="tagFilterDropdown" role="listbox">
+            <div class="tag-filter-empty">Теги появятся здесь</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-label">Сортировка:</span>
+        <select id="sortSelect">
+          <option value="deadline">По дедлайну</option>
+          <option value="priority">По приоритету</option>
+          <option value="created">По дате создания</option>
+        </select>
+        <button class="sort-dir-btn" id="sortDirBtn" title="Изменить направление">↑</button>
+      </div>
+
+    </div>
+
+    <!-- ── LIST VIEW ── -->
+    <div class="task-list" id="taskList"></div>
+
+    <!-- ── KANBAN VIEW ── -->
+    <div class="kanban-view" id="kanbanView">
+      <div class="kanban-board">
+
+        <div class="kanban-col kanban-col-todo">
+          <div class="kanban-col-header">
+            <span class="kanban-col-title">К выполнению</span>
+            <span class="kanban-col-count" id="kc-todo">0</span>
+          </div>
+          <div class="kanban-cards" id="col-todo" data-status="todo"></div>
+        </div>
+
+        <div class="kanban-col kanban-col-inprogress">
+          <div class="kanban-col-header">
+            <span class="kanban-col-title" style="color:var(--yellow)">В процессе</span>
+            <span class="kanban-col-count" id="kc-inprogress">0</span>
+          </div>
+          <div class="kanban-cards" id="col-inprogress" data-status="inprogress"></div>
+        </div>
+
+        <div class="kanban-col kanban-col-done">
+          <div class="kanban-col-header">
+            <span class="kanban-col-title" style="color:var(--green)">Готово</span>
+            <span class="kanban-col-count" id="kc-done">0</span>
+          </div>
+          <div class="kanban-cards" id="col-done" data-status="done"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ── ANALYTICS VIEW ── -->
+    <div class="analytics-view" id="analyticsView">
+      <div class="stat-cards" id="statCards"></div>
+      <div class="analytics-grid" id="analyticsGrid"></div>
+    </div>
+
+  </div>
+
+  <!-- Плавающая кнопка (мобильные) -->
+  <button class="fab" id="fab" aria-label="Добавить задачу">+</button>
+
+  <!-- ══════════════════════════════════════════
+       МОДАЛЬНОЕ ОКНО — ЗАДАЧА
+  ══════════════════════════════════════════ -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">Новая задача</h2>
+        <button class="modal-close" id="modalClose" aria-label="Закрыть">×</button>
+      </div>
+
+      <form id="taskForm" novalidate>
+
+        <div class="form-group">
+          <label for="fTitle">Название *</label>
+          <input type="text" id="fTitle" maxlength="100" placeholder="Что нужно сделать?"/>
+          <span class="form-error" id="errTitle" role="alert"></span>
+        </div>
+
+        <div class="form-group">
+          <label for="fDesc">Описание</label>
+          <textarea id="fDesc" rows="2" maxlength="500" placeholder="Дополнительные детали..."></textarea>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fPriority">Приоритет *</label>
+            <select id="fPriority">
+              <option value="">— выберите —</option>
+              <option value="high">Высокий</option>
+              <option value="medium">Средний</option>
+              <option value="low">Низкий</option>
+            </select>
+            <span class="form-error" id="errPriority" role="alert"></span>
+          </div>
+          <div class="form-group">
+            <label for="fDeadline">Дедлайн *</label>
+            <input type="datetime-local" id="fDeadline"/>
+            <span class="form-error" id="errDeadline" role="alert"></span>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="fStatus">Статус</label>
+            <select id="fStatus">
+              <option value="todo">К выполнению</option>
+              <option value="inprogress">В процессе</option>
+              <option value="done">Готово</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Теги -->
+        <div class="form-group">
+          <label>Теги</label>
+          <div class="tag-input-wrap" id="tagInputWrap"></div>
+          <span class="form-hint">Выберите теги из списка. Новые теги создаются в боковом меню.</span>
+        </div>
+
+        <!-- Чеклист -->
+        <div style="margin-bottom:12px">
+          <div class="section-header">
+            <span>Чеклист</span>
+            <button type="button" class="btn-secondary" id="addClBtn"
+              style="padding:3px 10px;font-size:.74rem">+ Пункт</button>
+          </div>
+          <div class="checklist-items" id="checklistItems"></div>
+          <button type="button" class="add-cl-btn" id="addClBtn2">+ Добавить пункт</button>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="cancelBtn">Отмена</button>
+          <button type="submit" class="btn-primary">Сохранить</button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════
+       МОДАЛЬНОЕ ОКНО — ГОРЯЧИЕ КЛАВИШИ
+  ══════════════════════════════════════════ -->
+  <div class="shortcuts-modal" id="shortcutsModal" role="dialog" aria-modal="true" aria-label="Горячие клавиши">
+    <div class="shortcuts-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+        <h3 style="margin:0">Горячие клавиши</h3>
+        <button class="modal-close" id="shortcutsClose" aria-label="Закрыть">×</button>
+      </div>
+      <div class="shortcut-row"><span>Новая задача</span>      <kbd>N</kbd></div>
+      <div class="shortcut-row"><span>Закрыть модалку</span>  <kbd>Esc</kbd></div>
+      <div class="shortcut-row"><span>Список</span>           <kbd>1</kbd></div>
+      <div class="shortcut-row"><span>Канбан</span>           <kbd>2</kbd></div>
+      <div class="shortcut-row"><span>Аналитика</span>        <kbd>3</kbd></div>
+      <div class="shortcut-row"><span>Эта справка</span>      <kbd>?</kbd></div>
+    </div>
+  </div>
+
+  <!--
+    Порядок загрузки скриптов соответствует зависимостям:
+    state → utils → user → sidebar → tasks → kanban → analytics → views → crud → modal → tags → checklist → form → events
+  -->
+  <script src="js/state.js"></script>
+  <script src="js/utils.js"></script>
+  <script src="js/user.js"></script>
+  <script src="js/sidebar.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/kanban.js"></script>
+  <script src="js/analytics.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/crud.js"></script>
+  <script src="js/modal.js"></script>
+  <script src="js/tags.js"></script>
+  <script src="js/checklist.js"></script>
+  <script src="js/form.js"></script>
+  <script src="js/events.js"></script>
+
+</body>
+</html>
